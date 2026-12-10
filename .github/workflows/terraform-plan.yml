@@ -1,135 +1,132 @@
-# TODO: Complete este workflow para executar o `terraform plan` quando acionado
-# manualmente via GitHub Actions (workflow_dispatch).
+# =============================================================================
+# terraform-plan.yml — Executa `terraform plan` a cada Pull Request
 #
-# Este arquivo é um stub educacional. Você deve implementar cada seção marcada
-# com # TODO: abaixo antes de usar este workflow no seu projeto.
+# A cada PR aberto para a branch main (ou execução manual), este workflow:
+#   1. Faz checkout do código.
+#   2. Configura as credenciais temporárias da AWS (Learner Lab) com session token.
+#   3. Instala o Terraform CLI.
+#   4. Roda init, validate e plan (-no-color).
+#   5. Publica a saída do plan como comentário na PR.
+#   6. Falha (exit != 0) se o plan retornar erro.
 #
-# PRÉ-REQUISITO — Secrets do repositório:
-# Antes de habilitar este workflow, configure os seguintes secrets em:
-#   GitHub → Settings → Secrets and variables → Actions → New repository secret
+# PRÉ-REQUISITO — Secrets do repositório (Settings → Secrets and variables → Actions):
+#   AWS_ACCESS_KEY_ID      (obrigatório)
+#   AWS_SECRET_ACCESS_KEY  (obrigatório)
+#   AWS_SESSION_TOKEN      (obrigatório no Learner Lab — credenciais STS temporárias)
 #
-#   AWS_ACCESS_KEY_ID      → Access Key ID das credenciais temporárias do Learn Lab
-#   AWS_SECRET_ACCESS_KEY  → Secret Access Key das credenciais temporárias do Learn Lab
-#   AWS_SESSION_TOKEN      → Session Token (obrigatório no AWS Learn Lab, pois usa
-#                            credenciais temporárias via STS/IAM Role)
+# Secrets opcionais (se ausentes, usa valores "plan-only" só para o plan rodar):
+#   SSH_ALLOWED_CIDR, DB_PASSWORD, MOODLE_ADMIN_PASSWORD
 #
-# ⚠️  ATENÇÃO: As credenciais do AWS Learn Lab expiram em ~4 horas. Atualize os
-#     secrets no GitHub antes de cada execução do workflow, copiando os valores
-#     do portal AWS Academy (botão "AWS Details").
-#
-# REFERÊNCIA: https://github.com/aws-actions/configure-aws-credentials
+# ⚠️ As credenciais do Learner Lab expiram em ~4h — atualize os secrets antes de reexecutar.
+# =============================================================================
 
 name: Terraform Plan
 
-# TODO: Configure o trigger do workflow.
-# Sugestão: use `workflow_dispatch` para execução manual enquanto desenvolve,
-# podendo adicionar `push` para `main` e `pull_request` depois.
-#
-# Exemplo com workflow_dispatch (recomendado para o Learn Lab):
-#
-#   on:
-#     workflow_dispatch:
-#       inputs:
-#         terraform_dir:
-#           description: 'Diretório raiz do Terraform'
-#           required: false
-#           default: 'terraform'
-#
-# Exemplo combinando push + pull_request + dispatch:
-#
-#   on:
-#     push:
-#       branches:
-#         - main
-#       paths:
-#         - "terraform/**"
-#     pull_request:
-#       branches:
-#         - main
-#       paths:
-#         - "terraform/**"
-#     workflow_dispatch:
-on: {}
+on:
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+# Necessário para o github-script publicar comentários na PR.
+permissions:
+  contents: read
+  pull-requests: write
 
 jobs:
-  # TODO: Renomeie o job abaixo (sugestão: `terraform-plan`) e remova o
-  # `placeholder` quando implementar o workflow completo.
-  placeholder:
+  terraform-plan:
+    name: Terraform Plan
     runs-on: ubuntu-latest
-    if: false  # TODO: Remova esta linha ao implementar o workflow
-    steps:
-      - name: Placeholder
-        run: echo "TODO - implemente este workflow"
 
-  # TODO: Implemente o job `terraform-plan` abaixo, seguindo os steps comentados.
-  # Substitua o job `placeholder` acima pelo conteúdo a seguir (descomentado):
-  #
-  # terraform-plan:
-  #   name: Terraform Plan
-  #   runs-on: ubuntu-latest
-  #
-  #   steps:
-  #
-  #     # TODO: Step 1 — Checkout do repositório
-  #     # Faz o checkout do código para que o runner tenha acesso aos arquivos
-  #     # do Terraform. Use a action oficial:
-  #     #
-  #     # - name: Checkout do repositório
-  #     #   uses: actions/checkout@v4
-  #
-  #     # TODO: Step 2 — Configurar credenciais AWS
-  #     # Use a action oficial da AWS para injetar as credenciais temporárias.
-  #     # Os valores vêm dos secrets configurados no repositório (veja o cabeçalho
-  #     # deste arquivo). O campo `aws-session-token` é obrigatório no Learn Lab.
-  #     #
-  #     # - name: Configurar credenciais AWS
-  #     #   uses: aws-actions/configure-aws-credentials@v4
-  #     #   with:
-  #     #     aws-access-key-id:     ${{ secrets.AWS_ACCESS_KEY_ID }}
-  #     #     aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-  #     #     aws-session-token:     ${{ secrets.AWS_SESSION_TOKEN }}
-  #     #     aws-region:            us-east-1
-  #     #     # TODO: Ajuste a região se necessário
-  #
-  #     # TODO: Step 3 — Instalar o Terraform CLI
-  #     # Instala a versão do Terraform definida no seu versions.tf.
-  #     # Opcionalmente, fixe a versão com o parâmetro `terraform_version`.
-  #     #
-  #     # - name: Setup Terraform
-  #     #   uses: hashicorp/setup-terraform@v3
-  #     #   with:
-  #     #     terraform_version: "~1.7"
-  #     #     # TODO: Ajuste a versão conforme declarado no seu terraform/versions.tf
-  #
-  #     # TODO: Step 4 — Terraform Init
-  #     # Inicializa o backend e baixa os providers. Se você configurou um backend
-  #     # S3 (backend.tf), as credenciais AWS do Step 2 serão usadas aqui.
-  #     # Remova `-backend=false` quando o backend S3/DynamoDB estiver configurado.
-  #     #
-  #     # - name: Terraform Init
-  #     #   run: terraform init -backend=false
-  #     #   working-directory: terraform
-  #     #   # TODO: Remova `-backend=false` após configurar o backend remoto
-  #     #   # TODO: Ajuste o working-directory se necessário
-  #
-  #     # TODO: Step 5 — Terraform Plan
-  #     # Gera o plano de execução e salva em `tfplan` para auditoria.
-  #     # A flag `-out=tfplan` é importante para garantir que o `apply` posterior
-  #     # execute exatamente o que foi planejado (sem surpresas).
-  #     # O exit code 1 indica erro; exit code 2 indica mudanças pendentes (normal).
-  #     #
-  #     # - name: Terraform Plan
-  #     #   run: terraform plan -out=tfplan
-  #     #   working-directory: terraform
-  #     #   # TODO: Adicione variáveis via -var ou -var-file se necessário, ex.:
-  #     #   #   run: terraform plan -out=tfplan -var-file="terraform.tfvars"
-  #
-  #     # TODO: (Opcional) Step 6 — Publicar o resumo do plano como comentário no PR
-  #     # Você pode usar `terraform show -no-color tfplan` para exibir o plano
-  #     # como texto e depois adicionar ao resumo do job com:
-  #     #
-  #     # - name: Exibir resumo do plano
-  #     #   run: |
-  #     #     echo "## Terraform Plan" >> $GITHUB_STEP_SUMMARY
-  #     #     terraform show -no-color tfplan >> $GITHUB_STEP_SUMMARY
-  #     #   working-directory: terraform
+    defaults:
+      run:
+        working-directory: terraform
+
+    steps:
+      # Checkout do repositório para o runner ter acesso ao código Terraform.
+      - name: Checkout do repositório
+        uses: actions/checkout@v4
+
+      # Injeta as credenciais temporárias da AWS (inclui o session token do Learner Lab).
+      - name: Configurar credenciais AWS
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: us-east-1
+
+      # Instala o Terraform CLI na versão compatível com o versions.tf (~> 1.x).
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+          terraform_wrapper: false
+
+      # Inicializa o backend local e baixa o provider AWS (~> 5.0).
+      - name: Terraform Init
+        run: terraform init -input=false
+
+      # Valida a sintaxe e a consistência interna dos arquivos Terraform.
+      - name: Terraform Validate
+        run: terraform validate -no-color
+
+      # Gera o plano de execução sem cor e salva a saída para comentar na PR.
+      # continue-on-error permite comentar o resultado mesmo quando o plan falha;
+      # o passo final reavalia o outcome e falha o job em caso de erro.
+      - name: Terraform Plan
+        id: plan
+        continue-on-error: true
+        env:
+          TF_VAR_ssh_allowed_cidr: ${{ secrets.SSH_ALLOWED_CIDR || '203.0.113.10/32' }}
+          TF_VAR_db_password: ${{ secrets.DB_PASSWORD || 'PlanOnlyDummyPassw0rd123' }}
+          TF_VAR_moodle_admin_password: ${{ secrets.MOODLE_ADMIN_PASSWORD || 'PlanOnlyDummyAdmin123' }}
+        run: terraform plan -no-color -input=false -out=tfplan | tee plan_output.txt
+
+      # Publica (ou atualiza) a saída do plan como comentário na Pull Request.
+      - name: Comentar o plano na PR
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            let plan = 'Nenhuma saída de plan foi capturada.';
+            try {
+              plan = fs.readFileSync('terraform/plan_output.txt', 'utf8');
+            } catch (e) {
+              plan = 'Falha ao ler plan_output.txt: ' + e.message;
+            }
+            const limit = 60000;
+            if (plan.length > limit) {
+              plan = plan.slice(0, limit) + '\n... (saída truncada)';
+            }
+            const outcome = '${{ steps.plan.outcome }}';
+            const header = outcome === 'success'
+              ? '#### Terraform Plan ✅'
+              : '#### Terraform Plan ❌ (erro)';
+            const body = [
+              header,
+              '',
+              '<details><summary>Clique para ver a saída do <code>terraform plan</code></summary>',
+              '',
+              '```',
+              plan,
+              '```',
+              '',
+              '</details>',
+              '',
+              `*Commit: \`${context.sha.slice(0, 7)}\` • Workflow: \`${context.workflow}\`*`,
+            ].join('\n');
+            await github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: body,
+            });
+
+      # Falha explicitamente o job se o terraform plan retornou erro.
+      - name: Falhar se o plan retornou erro
+        if: steps.plan.outcome == 'failure'
+        run: |
+          echo "O 'terraform plan' retornou erro. Verifique o log e o comentário na PR."
+          exit 1
