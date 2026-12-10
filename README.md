@@ -65,7 +65,7 @@ Antes de começar, verifique se você tem as seguintes ferramentas instaladas e 
 └── README.md                            # Este arquivo (ponto de entrada)
 ```
 
-> **Nota:** o diretório `terraform/` **não** faz parte do template — você o cria como parte do desafio, instanciando os módulos `networking`, `compute` e `database`. Veja a seção [Infraestrutura AWS com Terraform](#infraestrutura-aws-com-terraform) e o [`CHALLENGE.md`](CHALLENGE.md).
+> **Nota:** o diretório `terraform/` foi **implementado nesta entrega** (módulos `networking`, `compute` e `database`, além de `versions.tf`, `main.tf`, `variables.tf`, `outputs.tf` e `terraform.tfvars.example`). Veja a seção [Infraestrutura AWS com Terraform](#infraestrutura-aws-com-terraform).
 
 
 
@@ -126,17 +126,53 @@ O script realiza **3 verificações** em sequência, com até 3 tentativas (inte
 
 ## Infraestrutura AWS com Terraform
 
-O template **não** entrega os módulos Terraform funcionais — eles são sua tarefa no desafio. A estrutura esperada é composta por **3 módulos** que você cria dentro de `terraform/modules/`:
+A infraestrutura está em `terraform/`, composta pela raiz (`versions.tf`, `main.tf`, `variables.tf`, `outputs.tf`) e por **3 módulos** em `terraform/modules/`:
 
-| Módulo | Recursos a provisionar |
+| Módulo | Recursos provisionados |
 |---|---|
-| **`networking`** | VPC, 1 subnet pública + 2 subnets privadas (AZs distintas), Internet Gateway, route tables, Security Group do EC2 (portas 80 e 22) e Security Group do RDS (porta 5432 a partir do SG do EC2) |
-| **`compute`** | Instância EC2 `t3.medium` (Amazon Linux 2023), IAM instance profile `LabRole` via **data source** (não criar `aws_iam_role`), `aws_key_pair`, e `user_data.sh` injetado via `templatefile()` |
-| **`database`** | `aws_db_subnet_group` (2 AZs privadas), `aws_db_instance` PostgreSQL 15 classe `db.t3.micro`, 20 GB, `publicly_accessible = false` |
+| **`networking`** | VPC `10.0.0.0/16`, 2 subnets públicas + 2 privadas (AZs distintas), Internet Gateway, route table pública, Security Group `sg-app` (portas 80 e 22) e `sg-db` (porta 5432 apenas a partir do `sg-app`) |
+| **`compute`** | Instância EC2 `t3.micro` (Amazon Linux 2023 via `data "aws_ami"`), `iam_instance_profile = "LabInstanceProfile"` (sem criar IAM), e `user_data.sh` injetado via `templatefile()` que instala Docker + Compose e sobe o Moodle no boot |
+| **`database`** | `aws_db_subnet_group` (2 AZs privadas), `aws_db_instance` PostgreSQL 15 classe `db.t3.micro`, 20 GB, `storage_encrypted = true`, `publicly_accessible = false` |
 
-Restrições importantes do AWS Learn Lab: não use `aws_route53_*`, `aws_acm_*`, `aws_cloudfront_*` nem `aws_iam_user`. O DNS público do EC2 substitui o Route 53. Veja os detalhes em [`docs/aws-learn-lab-setup.md`](docs/aws-learn-lab-setup.md).
+Restrições do AWS Learn Lab respeitadas: nenhum recurso `aws_iam_*`, `aws_route53_*`, `aws_acm_*` ou `aws_cloudfront_*`; região `us-east-1`; DNS público da EC2 no lugar do Route 53. Detalhes em [`docs/aws-learn-lab-setup.md`](docs/aws-learn-lab-setup.md).
 
-Para a sequência completa de comandos (`init`, `plan`, `apply`, `destroy`) e exemplos de saída esperada, consulte o **[Guia do Terraform](docs/terraform-guide.md)**.
+### Como aplicar o Terraform
+
+```bash
+# 0. Configure as credenciais temporárias do Learner Lab (aws configure / ~/.aws/credentials)
+#    incluindo o aws_session_token. Valide com:
+aws sts get-caller-identity
+
+cd terraform
+
+# 1. Crie seu arquivo de variáveis a partir do exemplo e edite os valores
+cp terraform.tfvars.example terraform.tfvars
+#    Em terraform.tfvars, defina ssh_allowed_cidr (SEU_IP/32) e as senhas.
+
+# 2. Inicialize, formate e valide
+terraform init
+terraform fmt -check -recursive
+terraform validate
+
+# 3. Veja o plano e aplique
+terraform plan
+terraform apply          # confirme com "yes"
+
+# 4. Obtenha a URL pública do Moodle
+terraform output moodle_url
+#    → http://ec2-XX-XX-XX-XX.compute-1.amazonaws.com
+#    (o Moodle leva alguns minutos para concluir o bootstrap no primeiro boot)
+
+# 5. Valide o Moodle na nuvem
+cd ..
+./scripts/health-check.sh "$(cd terraform && terraform output -raw moodle_url)"
+
+# 6. Ao terminar, destrua para não gastar o crédito do Lab
+cd terraform && terraform destroy
+```
+
+> A URL pública do Moodle é exposta pelo output `moodle_url` (e também em `ec2_public_dns`).
+> Para a sequência completa de comandos e saídas esperadas, consulte o **[Guia do Terraform](docs/terraform-guide.md)**.
 
 
 
@@ -148,7 +184,7 @@ O repositório inclui pipelines de GitHub Actions em `.github/workflows/`:
 |---|---|---|
 | [`terraform-validate.yml`](.github/workflows/terraform-validate.yml) | `push` / `pull_request` em `main` | Executa `terraform fmt -check` e `terraform validate` (falha listando arquivos com problemas de formatação) |
 | [`docker-lint.yml`](.github/workflows/docker-lint.yml) | `push` / `pull_request` em `main` | Executa `hadolint` no `docker/Dockerfile` |
-| [`terraform-plan.yml`](.github/workflows/terraform-plan.yml) | `workflow_dispatch` | **Stub** com `# TODO:` — você implementa o `terraform plan` configurando os secrets `AWS_ACCESS_KEY_ID` e `AWS_SECRET_ACCESS_KEY` |
+| [`terraform-plan.yml`](.github/workflows/terraform-plan.yml) | `pull_request` em `main` / `workflow_dispatch` | Roda `init` + `validate` + `plan -no-color`, comenta a saída na PR e falha se o plan der erro. Requer os secrets `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` e `AWS_SESSION_TOKEN` |
 | [`health-check.yml`](.github/workflows/health-check.yml) | `workflow_dispatch` (input `moodle_url`) | Torna `health-check.sh` executável e o roda contra a URL informada |
 
 > Cada step dos workflows contém um comentário explicativo descrevendo o que a etapa faz.
@@ -161,7 +197,8 @@ Toda a documentação de apoio está em `docs/`:
 
 | Documento | Descrição |
 |---|---|
-| [`docs/architecture-design-template.md`](docs/architecture-design-template.md) | Template para você preencher e entregar como `docs/architecture-design.md` (entrega obrigatória) |
+| [`docs/architecture-design.md`](docs/architecture-design.md) | **Desenho técnico da solução entregue** (diagrama, componentes, segurança, escalabilidade e custo) — entregável obrigatório |
+| [`docs/architecture-design-template.md`](docs/architecture-design-template.md) | Template base a partir do qual o `architecture-design.md` foi gerado |
 | [`docs/architecture.md`](docs/architecture.md) | Arquitetura de referência da solução AWS (gabarito para professores/monitores) |
 | [`docs/aws-learn-lab-setup.md`](docs/aws-learn-lab-setup.md) | Como obter credenciais temporárias do AWS Academy e as limitações do Learn Lab |
 | [`docs/terraform-guide.md`](docs/terraform-guide.md) | Guia de referência dos comandos Terraform (`init`, `plan`, `apply`, `destroy`) |
@@ -186,6 +223,21 @@ pytest tests/ -v
 Os testes cobrem, entre outros: extensões PHP obrigatórias no Dockerfile, ausência de credenciais literais no `docker-compose.yml`, padrões do `.gitignore`, estrutura dos módulos Terraform, comentários `# TODO:` nos arquivos de configuração, comentários nos steps dos workflows, seções do template de arquitetura e o comportamento do `health-check.sh`.
 
 
+
+## Entrega da Prova do Segundo Bimestre (P2)
+
+Mapa rápido dos entregáveis desta solução:
+
+| Entregável | Onde está |
+|---|---|
+| 1. Docker local | [`docker/`](docker/) + screenshot em [`screenshots/`](screenshots/) |
+| 2. Terraform (`networking`/`compute`/`database`) | [`terraform/`](terraform/) |
+| 3. Documento de arquitetura (eliminatório) | [`docs/architecture-design.md`](docs/architecture-design.md) |
+| 4. CI/CD `terraform-plan.yml` | [`.github/workflows/terraform-plan.yml`](.github/workflows/terraform-plan.yml) |
+| 5. Kiro Spec | [`.kiro/specs/networking/`](.kiro/specs/networking/) |
+| 6. Organização / testes | [`.gitignore`](.gitignore), `pytest -v`, commits semânticos |
+
+As evidências em imagem (screenshots do Moodle, `terraform validate/plan`, Actions, Kiro Workflow e `pytest`) ficam em [`screenshots/`](screenshots/) — veja o [guia de screenshots](screenshots/README.md). O `entrega.md` (com os links) vai **apenas** no repositório da disciplina, em `entregas/provaSegundoBi/SEU-RA/`.
 
 ## Avaliação
 
