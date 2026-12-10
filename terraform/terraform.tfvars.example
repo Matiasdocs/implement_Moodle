@@ -1,0 +1,31 @@
+# =============================================================================
+# terraform.tfvars.example — Exemplo de variáveis
+#
+# COMO USAR:
+#   cp terraform.tfvars.example terraform.tfvars
+#   # edite terraform.tfvars com seus valores reais
+#
+# IMPORTANTE: terraform.tfvars contém segredos e está no .gitignore (*.tfvars).
+# NUNCA faça commit do terraform.tfvars real. Apenas este .example é versionado.
+# =============================================================================
+
+# --- Rede -------------------------------------------------------------------
+# Restrinja o SSH ao SEU IP público (descubra em https://ifconfig.me) + /32.
+ssh_allowed_cidr = "203.0.113.10/32"
+
+# --- Banco de dados (RDS) ---------------------------------------------------
+db_name     = "moodle"
+db_username = "moodleadmin"
+db_password = "TroquePorUmaSenhaForte_123!"
+
+# --- Moodle -----------------------------------------------------------------
+moodle_admin_user     = "admin"
+moodle_admin_password = "TroquePorUmaSenhaForte_Admin123!"
+moodle_site_name      = "Moodle Challenge"
+
+# --- Opcionais (já têm defaults sensatos em variables.tf) -------------------
+# region               = "us-east-1"
+# project_name         = "moodle-challenge"
+# instance_type        = "t3.micro"
+# db_instance_class    = "db.t3.micro"
+# key_name             = "minha-chave-ec2"
